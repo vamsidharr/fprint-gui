@@ -1,0 +1,10 @@
+The images in this directory (hand pictures, radio button images, status icons,
+Animation.gif and the application icons) come from Fingerprint GUI
+<https://github.com/RogueScholar/fingerprint-gui>.
+
+SPDX-FileCopyrightText: © 2008-2016 Wolfgang Ullrich <w.ullrich@n-view.net>
+SPDX-FileCopyrightText: 🄯 2019-2021 Peter J. Mello <admin@petermello.net>
+SPDX-License-Identifier: GPL-3.0-or-later OR MPL-2.0
+
+The application icons were renamed from fingerprint-gui.png to fprint-gui.png;
+the images are otherwise unmodified.

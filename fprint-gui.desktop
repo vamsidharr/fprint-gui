@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fprint GUI
+GenericName=Fingerprint Enrollment
+Comment=Enroll and test fingerprints for login and screen unlock
+Exec=fprint-gui
+Icon=fprint-gui
+Terminal=false
+Categories=Qt;Settings;Security;
+Keywords=fingerprint;biometric;fprintd;login;unlock;
