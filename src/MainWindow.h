@@ -68,6 +68,7 @@ private:
   QPointer<FprintdDevice> m_device;
   QStringList m_enrolled;
   Busy m_busy = Busy::None;
+  bool m_pending = false; /* a Claim/Start or Stop/Release sequence is in flight */
 
   /* Device tab */
   QListWidget *m_deviceInfo;

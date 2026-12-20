@@ -319,6 +319,7 @@ MainWindow::selectDevice (int index)
   connect (m_device, &FprintdDevice::verifyStatus, this, &MainWindow::onVerifyStatus);
   connect (m_device, &FprintdDevice::serviceLost, this, [this] {
     const QString msg = tr ("The fingerprint service stopped unexpectedly. Please try again.");
+    m_pending = false;
     if (m_busy == Busy::Enroll)
       finishEnroll (false, msg);
     else
@@ -389,6 +390,8 @@ MainWindow::updateFingerPanel ()
   m_enrollButton->setEnabled (idle && !f.isEmpty ());
   m_deleteButton->setEnabled (idle && enrolled);
   m_deleteAllButton->setEnabled (idle && !m_enrolled.isEmpty ());
+  if (idle)
+    m_testButton->setEnabled (!m_enrolled.isEmpty ());
 }
 
 void
@@ -407,9 +410,9 @@ MainWindow::setBusy (Busy busy)
   m_nextButton->setEnabled (idle && m_tabs->currentIndex () != TestTab);
   m_scanButton->setText (busy == Busy::Enroll ? tr ("Cancel") : tr ("Start enrollment"));
   m_scanButton->setEnabled (idle ? !m_hands->selectedFinger ().isEmpty () && m_device
-                                 : busy == Busy::Enroll);
+                                 : busy == Busy::Enroll && !m_pending);
   m_testButton->setText (busy == Busy::Verify ? tr ("Stop") : tr ("Test"));
-  m_testButton->setEnabled (idle ? !m_enrolled.isEmpty () : busy == Busy::Verify);
+  m_testButton->setEnabled (idle ? false : busy == Busy::Verify && !m_pending);
   updateFingerPanel ();
 }
 
@@ -491,10 +494,13 @@ MainWindow::startEnroll ()
   setStatusIcon (m_scanIcon, "fp-wait");
   m_scanHint->clear ();
   m_scanCounts->clear ();
+  m_pending = true;
   setBusy (Busy::Enroll);
 
   m_device->run ({ { "Claim", { QString () } }, { "EnrollStart", { finger } } },
                  [this] (bool ok, const QString &error) {
+    m_pending = false;
+    m_scanButton->setEnabled (ok);
     if (!ok)
       {
         finishEnroll (false, error);
@@ -509,8 +515,9 @@ MainWindow::startEnroll ()
 void
 MainWindow::stopEnroll ()
 {
-  if (m_busy != Busy::Enroll)
+  if (m_busy != Busy::Enroll || m_pending)
     return;
+  m_pending = true;
   m_scanButton->setEnabled (false);
   m_device->run ({ { "EnrollStop", {} }, { "Release", {} } }, [this] (bool, const QString &) {
     finishEnroll (false, tr ("Enrollment cancelled."));
@@ -520,7 +527,7 @@ MainWindow::stopEnroll ()
 void
 MainWindow::onEnrollStatus (const QString &result, bool done)
 {
-  if (m_busy != Busy::Enroll)
+  if (m_busy != Busy::Enroll || m_pending)
     return;
 
   if (result == "enroll-stage-passed")
@@ -573,6 +580,8 @@ MainWindow::onEnrollStatus (const QString &result, bool done)
   else
     message = tr ("Enrollment failed (%1). Please try again.").arg (result);
 
+  m_pending = true;
+  m_scanButton->setEnabled (false);
   m_device->run ({ { "EnrollStop", {} }, { "Release", {} } },
                  [this, success, message] (bool, const QString &) {
     finishEnroll (success, message);
@@ -592,6 +601,7 @@ MainWindow::finishEnroll (bool success, const QString &message)
     m_progress->setValue (m_progress->maximum ());
   setAnimationProgress (1.0);
   m_stagesDone = 0;
+  m_pending = false;
   setBusy (Busy::None);
   refreshFingers ();
 }
@@ -610,9 +620,12 @@ MainWindow::startVerify ()
 
   setStatusIcon (m_testIcon, "fp-wait");
   m_testStatus->setText (tr ("Touch the sensor with an enrolled finger."));
+  m_pending = true;
   setBusy (Busy::Verify);
   m_device->run ({ { "Claim", { QString () } }, { "VerifyStart", { QString ("any") } } },
                  [this] (bool ok, const QString &error) {
+    m_pending = false;
+    m_testButton->setEnabled (ok);
     if (!ok)
       {
         if (m_device->claimed ())
@@ -627,10 +640,14 @@ MainWindow::startVerify ()
 void
 MainWindow::stopVerify ()
 {
-  if (m_busy != Busy::Verify)
+  if (m_busy != Busy::Verify || m_pending)
     return;
+  m_pending = true;
   m_testButton->setEnabled (false);
   m_device->run ({ { "VerifyStop", {} }, { "Release", {} } }, [this] (bool, const QString &) {
+    if (m_device->claimed ())
+      m_device->stopAndRelease ();
+    m_pending = false;
     setStatusIcon (m_testIcon, QString ());
     m_testStatus->setText (tr ("Test stopped."));
     setBusy (Busy::None);
@@ -640,7 +657,7 @@ MainWindow::stopVerify ()
 void
 MainWindow::onVerifyStatus (const QString &result, bool done)
 {
-  if (m_busy != Busy::Verify)
+  if (m_busy != Busy::Verify || m_pending)
     return;
 
   const QString time = QTime::currentTime ().toString ("HH:mm:ss");
@@ -676,7 +693,12 @@ MainWindow::onVerifyStatus (const QString &result, bool done)
   if (!done)
     return;
 
+  m_pending = true;
+  m_testButton->setEnabled (false);
   m_device->run ({ { "VerifyStop", {} }, { "Release", {} } }, [this] (bool, const QString &) {
+    if (m_device->claimed ())
+      m_device->stopAndRelease ();
+    m_pending = false;
     setBusy (Busy::None);
     m_testButton->setText (tr ("Test again"));
   });
